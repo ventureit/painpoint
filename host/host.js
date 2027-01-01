@@ -66,7 +66,7 @@ function run({ text, model }) {
     '--tools', '', '--strict-mcp-config', '--mcp-config', JSON.stringify(mcp),
     '--allowedTools', 'mcp__reddit', '--permission-mode', 'dontAsk',
     '--setting-sources', '', '--disable-slash-commands', '--system-prompt', SYSTEM,
-    '--model', model === 'opus' ? 'opus' : 'sonnet'];
+    '--model', model === 'opus' ? 'claude-opus-5-6' : 'sonnet'];
   const me = child = spawn(CLAUDE, args, { cwd: work, env });
   let stderr = '', finished = false;
   me.stderr.on('data', d => { stderr = (stderr + d).slice(-2000); });
