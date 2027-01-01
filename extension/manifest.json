@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Painpoint",
+  "version": "0.1.0",
+  "description": "Finds what people struggle with on Reddit, using your own Claude Code.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAs3b9876DGyGHWiAcuHyVqmThj/07s2jRToVgs+Aas62xm285AyB1cgAzG/hkMmVJMRvto+jk9TMCOJdPWGbnAXvlJEHDcTzBoY5FI9EHa3xL78MVn4H9fUlNdQT+eTipncmrnLunBRBsTGakJUH0pudGG9lpqnbxbkivyweioG/olDiLjSr+390B67waH6UHDl4JUBkgxs+3u9DdyHBfmq88mMbqZzpoV0p7ThKhi+vzidxW1QEOSe9lCo1nTEA23FcD9eSHw7IFh6RNG+gk83Ec/Lx2uZMUwdvQ5DNMU4h4uQH3n/lUpysc5OkoR9mAcAg55EKvWVSAaN2gc3RIlQIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "sidePanel",
+    "nativeMessaging",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.reddit.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_title": "Open Painpoint"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  }
+}
