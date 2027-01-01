@@ -4,8 +4,6 @@ A Chrome side panel that reads Reddit and tells you what people struggle with, h
 
 It's free and runs on the Claude plan you already have, through [Claude Code](https://claude.com/claude-code) on your Mac. Each question uses some of your plan's limits.
 
-Unofficial. Not made or endorsed by Anthropic or Reddit.
-
 ## Set up (once)
 
 You need a Mac, Google Chrome, [Node.js](https://nodejs.org) and [Claude Code](https://claude.com/claude-code).
@@ -38,9 +36,6 @@ It reads a small sample, and Reddit users aren't everyone. Check the linked comm
 - You sign in on Claude's own page. Painpoint never sees or stores your login.
 - Your question, product details and the Reddit text it reads go to Claude. Usernames aren't sent.
 - Products are saved in Chrome on your Mac. There is no Painpoint server.
-
-You're responsible for following Reddit's and Anthropic's terms when you use it.
-
 ## Tests and removal
 
 `node test/e2e.js` runs the tests against a pretend Reddit and Claude. To remove it, run `./install.sh --uninstall` and delete the extension in Chrome.
