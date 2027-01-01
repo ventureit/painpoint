@@ -12,7 +12,8 @@ function readSearch() {
   for (const a of document.querySelectorAll('a[href*="/comments/"]')) {
     const m = /^https:\/\/(?:\w+\.)?reddit\.com\/r\/(\w+)\/comments\/(\w+)/.exec(a.href);
     if (!m || a.closest('shreddit-ad-post,[promoted],.promoted')) continue;
-    const t = (a.textContent.trim() || a.getAttribute('aria-label') || '').replace(/\s+/g, ' ');
+    let t = (a.textContent.trim() || a.getAttribute('aria-label') || '').replace(/\s+/g, ' ');
+    t = t.replace(/ thumbnail image$/i, '');
     const f = found[m[2]] ??= { id: m[2], sub: m[1], title: '', info: '' };
     if (t.length > f.title.length && !/^\d[\d.,k]* comments?$/i.test(t)) f.title = t.slice(0, 300);
     const box = a.closest('shreddit-post,[data-testid="search-post-unit"],[data-testid="search-sdui-post"],article,.search-result,.thing');
@@ -27,15 +28,23 @@ function readThread() {
   const title = tidy(p?.getAttribute('post-title') || document.querySelector('h1,a.title')?.textContent || document.title);
   if (p) add(p.getAttribute('author'), `${title}. ${p.querySelector('[slot="text-body"]')?.textContent || ''}`, p.getAttribute('permalink'), true);
   else if (op) add(op.dataset.author, `${title}. ${op.querySelector('.usertext-body')?.textContent || ''}`, op.dataset.permalink, true);
-  for (const c of document.querySelectorAll('shreddit-comment')) add(c.getAttribute('author'), c.querySelector(':scope > [slot="comment"]')?.textContent, c.getAttribute('permalink'));
+  // Reddit moves the comment text around, so look for it in a few places, but never inside a nested reply.
+  const tags = document.querySelectorAll('shreddit-comment'), posts = items.length;
+  for (const c of tags) {
+    const own = sel => [...c.querySelectorAll(sel)].filter(e => e.closest('shreddit-comment') === c);
+    const body = own('[slot="comment"]')[0] || own('[id$="-rtjson-content"]')[0] || own('.md')[0];
+    const author = c.getAttribute('author') || /\/user\/([\w-]+)/.exec(own('a[href*="/user/"]')[0]?.getAttribute('href') || '')?.[1];
+    add(author, body?.textContent || own('p').map(p => p.textContent).join(' '), c.getAttribute('permalink'));
+  }
   for (const c of document.querySelectorAll('.thing.comment[data-author]')) add(c.dataset.author, c.querySelector(':scope > .entry .usertext-body')?.textContent, c.dataset.permalink);
-  return { url: location.href, count: items.length, title, items, total: +(p?.getAttribute('comment-count') || op?.dataset.commentsCount) || 0, text: (document.body?.innerText || '').slice(0, 1500) };
+  return { url: location.href, count: items.length, title, items, replies: items.length - posts, tags: tags.length,
+    shape: tags[0] ? [...tags[0].querySelectorAll('*')].slice(0, 25).map(e => `${e.localName}${e.slot ? `[${e.slot}]` : ''}`).join(' ') : '', total: +(p?.getAttribute('comment-count') || op?.dataset.commentsCount) || 0, text: (document.body?.innerText || '').slice(0, 1500) };
 }
 
 export class Blocked extends Error {}
 
 export function research({ signal, step, seed }) {
-  const found = new Map(), threads = [], comments = new Map(), searches = [];
+  const found = new Map(), threads = [], comments = new Map(), searches = [], checks = [];
   let tab = null, back = null, last = 0, calls = 0, answer = null;
   if (seed) found.set(seed.id, seed);
   const stop = () => { if (signal.aborted) throw new Error('Stopped.'); };
@@ -55,14 +64,16 @@ export function research({ signal, step, seed }) {
   // Reads until the page stops adding items, scrolling to load more.
   async function collect(func, right, max) {
     let r = null, before = -1, same = 0;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 16; i++) {
       stop();
       try { r = (await chrome.scripting.executeScript({ target: { tabId: tab }, func }))[0]?.result; }
       catch { r = null; }
       if (r && right(r.url) && r.count) {
         same = r.count === before ? same + 1 : 0;
         before = r.count;
-        if (same >= 2 || r.count >= max) return r;
+        // Replies arrive after the post, so don't settle for the post alone or for a small part.
+        const waiting = r.total > 0 && r.replies < Math.min(r.total, max) * 0.5;
+        if (same >= (waiting ? r.replies ? 4 : 99 : 2) || r.count >= max) return r;
       }
       if (r && /\/login|\/register/.test(new URL(r.url).pathname)) break;
       await chrome.scripting.executeScript({ target: { tabId: tab }, func: () => scrollTo(0, document.documentElement.scrollHeight) }).catch(() => {});
@@ -101,6 +112,7 @@ export function research({ signal, step, seed }) {
       const r = await collect(readThread, u => threadOf(u)?.[2] === f.id, MAX_COMMENTS);
       if (!r.count) return 'Nothing readable in that thread. Try another.';
       const t = { id: f.id, sub: f.sub, title: r.title || f.title, url: `https://www.reddit.com/r/${f.sub}/comments/${f.id}/`, total: r.total };
+      checks.push({ total: r.total, tags: r.tags, replies: r.replies, ...(r.total && !r.replies && { shape: r.shape }) });
       threads.push(t);
       const lines = [];
       let size = 0;
@@ -132,7 +144,7 @@ export function research({ signal, step, seed }) {
       const subs = new Map();
       for (const t of threads) (subs.get(t.sub) ?? subs.set(t.sub, { name: t.sub, threads: [], who: new Set() }).get(t.sub)).threads.push({ title: t.title, url: t.url });
       for (const c of comments.values()) subs.get(c.thread.sub).who.add(c.who);
-      answer = { answer: clean(a.answer), reasons, disagree: clean(a.disagree), caution: clean(a.caution), searches,
+      answer = { answer: clean(a.answer), reasons, disagree: clean(a.disagree), caution: clean(a.caution), searches, checks,
         people: new Set([...comments.values()].map(c => c.who)).size, threads: threads.length, comments: comments.size, skipped: found.size - threads.length,
         subs: [...subs.values()].map(({ who, ...s }) => ({ ...s, people: who.size })).sort((x, y) => y.people - x.people) };
       return 'Shown to the user. You are finished: reply with just "Done".';
